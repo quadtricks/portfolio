@@ -184,21 +184,29 @@ function AnimatedDropdownMenu({ options, children, value = "", name }: AnimatedD
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       {name && <input type="hidden" name={name} value={value} />}
       <DropdownMenuTrigger asChild>
-        <button type="button" className="field flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 text-left text-base shadow-[0_0_20px_rgba(0,0,0,0.2)] backdrop-blur-sm focus-visible:ring-2 focus-visible:ring-primary">
+        <button type="button" aria-label="Choose a service" className="field flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 text-left text-base shadow-[0_0_20px_rgba(0,0,0,0.2)] backdrop-blur-sm transition-[border-color,background-color,box-shadow] duration-200 hover:border-primary/45 data-[state=open]:border-primary/65 data-[state=open]:bg-primary/[0.06] data-[state=open]:shadow-[0_0_28px_rgba(255,94,0,0.12)] focus-visible:ring-2 focus-visible:ring-primary">
           <span className={cn("min-w-0 truncate", !value && "text-muted-foreground")}>{children}</span>
           <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: reducedMotion ? 0 : 0.2 }} className="shrink-0 text-muted-foreground"><ChevronDown aria-hidden className="size-4" /></motion.span>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" sideOffset={8} className="w-[var(--radix-dropdown-menu-trigger-width)] rounded-xl border border-white/10 bg-[#111111e8] p-1 text-white shadow-[0_0_20px_rgba(0,0,0,0.35)] backdrop-blur-xl">
-        <DropdownMenuRadioGroup value={value} className="flex flex-col gap-1">
-          {options.length ? options.map((option, index) => (
-            <DropdownMenuPrimitive.RadioItem key={option.label} value={option.label} onSelect={option.onClick} asChild>
-              <motion.div initial={reducedMotion ? false : { opacity: 0, x: 10, scale: 0.95, filter: "blur(10px)" }} animate={{ opacity: 1, x: 0, scale: 1, filter: "blur(0px)" }} transition={{ duration: reducedMotion ? 0 : 0.25, delay: reducedMotion ? 0 : index * 0.035 }} className="relative flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-4 py-3 text-left text-sm text-white outline-none transition-colors focus:bg-white/10 data-[state=checked]:bg-primary/15">
-                {option.Icon}{option.label}
-              </motion.div>
-            </DropdownMenuPrimitive.RadioItem>
-          )) : <div className="px-4 py-3 text-xs text-white/65">No options</div>}
-        </DropdownMenuRadioGroup>
+      <DropdownMenuContent align="start" sideOffset={8} className="w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-2xl border border-white/10 bg-[#101013f5] p-1.5 text-white shadow-[0_24px_70px_rgba(0,0,0,0.48)] backdrop-blur-2xl">
+        <div className="service-dropdown-scroll max-h-[min(21rem,calc(var(--radix-dropdown-menu-content-available-height)-0.75rem))] overflow-y-auto overscroll-contain px-1 pb-1">
+          <div className="sticky top-0 z-10 mb-1 flex items-center justify-between border-b border-white/[0.07] bg-[#101013]/95 px-3 py-3 backdrop-blur-xl">
+            <span className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-white/50">Choose a service</span>
+            <span className="grid size-5 place-items-center rounded-full border border-primary/25 bg-primary/10 font-mono text-[10px] tabular-nums text-primary">{options.length}</span>
+          </div>
+          <DropdownMenuRadioGroup value={value} className="flex flex-col gap-1 pt-1">
+            {options.length ? options.map((option, index) => (
+              <DropdownMenuPrimitive.RadioItem key={option.label} value={option.label} onSelect={() => { option.onClick(); setOpen(false); }} asChild>
+                <motion.div initial={reducedMotion ? false : { opacity: 0, x: 10, scale: 0.95, filter: "blur(10px)" }} animate={{ opacity: 1, x: 0, scale: 1, filter: "blur(0px)" }} transition={{ duration: reducedMotion ? 0 : 0.25, delay: reducedMotion ? 0 : index * 0.035 }} className="relative flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3.5 py-2.5 text-left text-sm font-medium text-white/85 outline-none transition-[background-color,border-color,color,transform] duration-150 hover:bg-white/[0.07] hover:text-white focus:bg-white/[0.1] focus:text-white active:scale-[0.985] data-[state=checked]:border-primary/35 data-[state=checked]:bg-primary/12 data-[state=checked]:text-white">
+                  <span className={cn("grid size-6 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.04] text-white/45", value === option.label && "border-primary/35 bg-primary/15 text-primary")}>{option.Icon ?? <span className="size-1.5 rounded-full bg-current" />}</span>
+                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  {value === option.label && <Check aria-hidden className="size-4 shrink-0 text-primary" />}
+                </motion.div>
+              </DropdownMenuPrimitive.RadioItem>
+            )) : <div className="px-4 py-3 text-xs text-white/65">No options</div>}
+          </DropdownMenuRadioGroup>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

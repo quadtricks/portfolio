@@ -16,6 +16,7 @@ describe("enquiry endpoint", () => {
     const mail = JSON.parse(fetchMock.mock.calls[0]![1].body);
     expect(mail.to).toEqual(["info.quadtricks@gmail.com"]);
     expect(mail.reply_to).toBe(payload.email);
+    expect(mail.subject).toBe("New Project Enquiry – Alex");
     expect(mail.text).toContain(payload.message);
   });
 
@@ -32,5 +33,12 @@ describe("enquiry endpoint", () => {
   it("does not report success when the provider rejects the message", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 403 })));
     expect((await handleEnquiry(request(), env)).status).toBe(502);
+  });
+
+  it("silently discards submissions that fill the honeypot", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    expect((await handleEnquiry(request({ ...payload, website: "https://spam.example" }), env)).status).toBe(200);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

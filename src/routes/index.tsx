@@ -2,8 +2,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight, Check, Clapperboard, Cloud, Code2, Globe2, LayoutPanelTop, Palette, PenTool, ShieldCheck, Smartphone, Users } from "lucide-react";
 import { AnimatedDropdownMenu } from "@/components/ui/dropdown-menu";
 import { motion, useReducedMotion } from "framer-motion";
+import emailjs, { EmailJSResponseStatus } from "@emailjs/browser";
 import { Button } from "@/components/ui/button";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { LogoLoader } from "@/components/logo-loader";
 import { Reveal, Scene3D } from "@/components/site";
@@ -202,10 +203,11 @@ export function ContactSection() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; email?: string; message?: string }>({});
+  const submissionInProgress = useRef(false);
 
   async function submitEnquiry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending) return;
+    if (submissionInProgress.current) return;
     const form = event.currentTarget;
     const values = new FormData(form);
     const name = String(values.get("name") ?? "").trim();
@@ -223,21 +225,51 @@ export function ContactSection() {
       (form.elements.namedItem(firstInvalid) as HTMLElement | null)?.focus();
       return;
     }
+    submissionInProgress.current = true;
     setSending(true);
     setError("");
     try {
-      const response = await fetch("/api/enquiry", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, company: values.get("company"), service: values.get("service"), message }),
+      // EmailJS public keys are intended for client use; never put a private
+      // mail-provider key or SMTP credential in a VITE_ environment variable.
+      const serviceId = import.meta.env.VITE_EMAILJS_SERVICE_ID;
+      const templateId = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
+      const publicKey = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
+      if (!serviceId || !templateId || !publicKey) {
+        throw new Error("Email service is not configured");
+      }
+      if (String(values.get("website") ?? "").trim()) {
+        form.reset();
+        setService("");
+        setSent(true);
+        return;
+      }
+      await emailjs.send(serviceId, templateId, {
+        to_email: "info.quadtricks@gmail.com",
+        subject: `New Project Enquiry – ${name}`,
+        from_name: name,
+        from_email: email,
+        name,
+        email,
+        company: String(values.get("company") ?? "").trim() || "Not provided",
+        service: String(values.get("service") ?? "").trim() || "Not sure yet",
+        message,
+      }, {
+        publicKey,
+        limitRate: { throttle: 10_000 },
       });
-      if (!response.ok) throw new Error("Enquiry could not be sent");
       form.reset();
       setService("");
       setSent(true);
-    } catch {
-      setError("We couldn't send your enquiry. Please try again or email us directly at info.quadtricks@gmail.com.");
+    } catch (caught) {
+      if (caught instanceof EmailJSResponseStatus && caught.status === 429) {
+        setError("Please wait a few seconds before sending another enquiry.");
+      } else if (caught instanceof EmailJSResponseStatus && caught.status === 403) {
+        setError("This site is not yet authorised in EmailJS. Please contact us directly at info.quadtricks@gmail.com.");
+      } else {
+        setError("We couldn't send your enquiry. Please try again or email us directly at info.quadtricks@gmail.com.");
+      }
     } finally {
+      submissionInProgress.current = false;
       setSending(false);
     }
   }
@@ -270,6 +302,10 @@ export function ContactSection() {
                   <AnimatedDropdownMenu name="service" value={service} options={[...services.map((x) => x.title), "Not sure yet"].map((label) => ({ label, onClick: () => setService(label) }))}>
                     {service || "What do you need?"}
                   </AnimatedDropdownMenu>
+                  <div className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
+                    <label htmlFor="enquiry-website">Website</label>
+                    <input id="enquiry-website" name="website" tabIndex={-1} autoComplete="off" />
+                  </div>
                   <div><textarea required name="message" maxLength={5000} aria-label="Tell us about your project" aria-invalid={Boolean(fieldErrors.message)} aria-describedby={fieldErrors.message ? "enquiry-message-error" : undefined} onChange={() => setFieldErrors((current) => ({ ...current, message: "" }))} rows={4} placeholder="Tell us about your project — goals, timeline, links, anything useful" className="field aria-[invalid=true]:border-primary" />{fieldErrors.message && <p id="enquiry-message-error" className="mt-1.5 text-sm text-red-300">{fieldErrors.message}</p>}</div>
                   {error && <p role="alert" className="text-sm leading-relaxed text-red-300">{error}</p>}
                   <button type="submit" disabled={sending} className="btn-glow w-fit disabled:cursor-wait disabled:opacity-60">{sending ? "Sending…" : "Send enquiry →"}</button>

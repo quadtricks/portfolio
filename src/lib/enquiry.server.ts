@@ -1,11 +1,12 @@
 import { z } from "zod";
 
 const enquirySchema = z.object({
-  name: z.string().trim().min(1).max(120),
+  name: z.string().trim().min(1).max(120).refine((value) => !/[\r\n]/.test(value)),
   email: z.string().trim().email().max(254),
   company: z.string().trim().max(160),
   service: z.string().trim().max(160),
   message: z.string().trim().min(1).max(5000),
+  website: z.string().max(160).optional(),
 });
 
 type MailEnvironment = { RESEND_API_KEY?: string; ENQUIRY_FROM_EMAIL?: string };
@@ -29,6 +30,9 @@ export async function handleEnquiry(request: Request, env: MailEnvironment = {})
     return respond(400);
   }
 
+  // Honeypot: silently discard automated submissions that fill this hidden field.
+  if (data.website) return respond(200);
+
   const localEnv = typeof process === "undefined" ? undefined : process.env;
   const apiKey = env.RESEND_API_KEY ?? localEnv?.RESEND_API_KEY;
   const from = env.ENQUIRY_FROM_EMAIL ?? localEnv?.ENQUIRY_FROM_EMAIL;
@@ -45,7 +49,7 @@ export async function handleEnquiry(request: Request, env: MailEnvironment = {})
         from,
         to: ["info.quadtricks@gmail.com"],
         reply_to: data.email,
-        subject: "New Quadtricks project enquiry",
+        subject: `New Project Enquiry \u2013 ${data.name}`,
         text: `Name: ${data.name}\nEmail: ${data.email}\nCompany: ${data.company || "Not provided"}\nService: ${data.service || "Not provided"}\n\nProject details:\n${data.message}`,
       }),
     });

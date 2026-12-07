@@ -23,7 +23,14 @@ npm run dev
 
 ## Contact enquiries
 
-The enquiry form sends mail through Resend on the server. Configure the `RESEND_API_KEY` secret and `ENQUIRY_FROM_EMAIL` (a sender address on a domain verified in Resend) in the deployment environment. For local development, provide the same environment variables to the development server. Enquiries are delivered to `info.quadtricks@gmail.com`, with the visitor's address set as the reply-to address. The form reports an error if the service is not configured or the provider rejects the request.
+The contact form uses [EmailJS](https://www.emailjs.com/) in the browser. It delivers to `info.quadtricks@gmail.com` and sends the visitor's name, email, company, selected service, message, and `New Project Enquiry – [Visitor Name]` subject to the configured template. EmailJS public keys are intended for browser use; never add SMTP credentials or private API keys to a `VITE_` variable.
+
+1. Copy `.env.example` to `.env` (the supplied EmailJS service, template, and public-key values are included). Do not commit `.env`.
+2. In EmailJS template `template_18utwpe`, set the recipient to `info.quadtricks@gmail.com`, or set its **To Email** field to `{{to_email}}`.
+3. Use these template variables: `subject`, `from_name`, `from_email`, `name`, `email`, `company`, `service`, and `message`.
+4. Run `npm run dev`, submit the form, and confirm the message arrives at `info.quadtricks@gmail.com`.
+
+The UI validates required fields, blocks duplicate submissions while a request is in progress, includes a hidden honeypot field for basic bot filtering, and gives visitors clear loading, success, and failure feedback.
 
 ## Built with
 
