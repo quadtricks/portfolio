@@ -2,7 +2,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight, Check, Clapperboard, Cloud, Code2, Globe2, LayoutPanelTop, Palette, PenTool, ShieldCheck, Smartphone, Users } from "lucide-react";
 import { AnimatedDropdownMenu } from "@/components/ui/dropdown-menu";
 import { motion, useReducedMotion } from "framer-motion";
-import emailjs, { EmailJSResponseStatus } from "@emailjs/browser";
 import { Button } from "@/components/ui/button";
 import { useRef, useState, type FormEvent } from "react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -229,45 +228,31 @@ export function ContactSection() {
     setSending(true);
     setError("");
     try {
-      // EmailJS public keys are intended for client use; never put a private
-      // mail-provider key or SMTP credential in a VITE_ environment variable.
-      const serviceId = import.meta.env.VITE_EMAILJS_SERVICE_ID;
-      const templateId = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
-      const publicKey = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
-      if (!serviceId || !templateId || !publicKey) {
-        throw new Error("Email service is not configured");
-      }
       if (String(values.get("website") ?? "").trim()) {
         form.reset();
         setService("");
         setSent(true);
         return;
       }
-      await emailjs.send(serviceId, templateId, {
-        to_email: "info.quadtricks@gmail.com",
-        subject: `New Project Enquiry – ${name}`,
-        from_name: name,
-        from_email: email,
-        name,
-        email,
-        company: String(values.get("company") ?? "").trim() || "Not provided",
-        service: String(values.get("service") ?? "").trim() || "Not sure yet",
-        message,
-      }, {
-        publicKey,
-        limitRate: { throttle: 10_000 },
+      // SMTP credentials live only on the server; the browser posts to our own route.
+      const response = await fetch("/api/enquiry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          email,
+          company: String(values.get("company") ?? "").trim(),
+          service: String(values.get("service") ?? "").trim(),
+          message,
+          website: "",
+        }),
       });
+      if (!response.ok) throw new Error(`Enquiry failed with status ${response.status}`);
       form.reset();
       setService("");
       setSent(true);
-    } catch (caught) {
-      if (caught instanceof EmailJSResponseStatus && caught.status === 429) {
-        setError("Please wait a few seconds before sending another enquiry.");
-      } else if (caught instanceof EmailJSResponseStatus && caught.status === 403) {
-        setError("This site is not yet authorised in EmailJS. Please contact us directly at info.quadtricks@gmail.com.");
-      } else {
-        setError("We couldn't send your enquiry. Please try again or email us directly at info.quadtricks@gmail.com.");
-      }
+    } catch {
+      setError("We couldn't send your enquiry. Please try again or email us directly at info.quadtricks@gmail.com.");
     } finally {
       submissionInProgress.current = false;
       setSending(false);

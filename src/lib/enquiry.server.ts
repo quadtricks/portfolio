@@ -9,9 +9,35 @@ const enquirySchema = z.object({
   website: z.string().max(160).optional(),
 });
 
-type MailEnvironment = { RESEND_API_KEY?: string; ENQUIRY_FROM_EMAIL?: string };
+/** Server-only Gmail SMTP settings. Never expose these through a VITE_ variable. */
+export type MailEnvironment = {
+  SMTP_HOST?: string;
+  SMTP_PORT?: string;
+  SMTP_USER?: string;
+  SMTP_PASS?: string;
+  ENQUIRY_TO_EMAIL?: string;
+};
 
-export async function handleEnquiry(request: Request, env: MailEnvironment = {}) {
+export type MailMessage = { from: string; to: string; replyTo: string; subject: string; text: string };
+export type MailSender = (config: SmtpConfig, message: MailMessage) => Promise<void>;
+type SmtpConfig = { host: string; port: number; user: string; pass: string };
+
+const DEFAULT_RECIPIENT = "info.quadtricks@gmail.com";
+
+const sendWithNodemailer: MailSender = async (config, message) => {
+  const { createTransport } = await import("nodemailer");
+  const transporter = createTransport({
+    host: config.host,
+    port: config.port,
+    // Port 465 uses implicit TLS; 587 upgrades with STARTTLS.
+    secure: config.port === 465,
+    requireTLS: config.port !== 465,
+    auth: { user: config.user, pass: config.pass },
+  });
+  await transporter.sendMail(message);
+};
+
+export async function handleEnquiry(request: Request, env: MailEnvironment = {}, send: MailSender = sendWithNodemailer) {
   const respond = (status: number) => Response.json({ ok: status === 200 }, { status, headers: { "Cache-Control": "no-store" } });
   if (request.method !== "POST") return respond(405);
   const origin = request.headers.get("origin");
@@ -34,32 +60,33 @@ export async function handleEnquiry(request: Request, env: MailEnvironment = {})
   if (data.website) return respond(200);
 
   const localEnv = typeof process === "undefined" ? undefined : process.env;
-  const apiKey = env.RESEND_API_KEY ?? localEnv?.RESEND_API_KEY;
-  const from = env.ENQUIRY_FROM_EMAIL ?? localEnv?.ENQUIRY_FROM_EMAIL;
-  if (!apiKey || !from) {
-    console.error("Enquiry mail service is not configured.");
+  const read = (key: keyof MailEnvironment) => (env[key] ?? localEnv?.[key])?.trim() || undefined;
+  const user = read("SMTP_USER");
+  // Gmail shows app passwords in groups of four; spaces are not part of the password.
+  const pass = read("SMTP_PASS")?.replace(/\s+/g, "");
+  const host = read("SMTP_HOST") ?? "smtp.gmail.com";
+  const port = Number(read("SMTP_PORT") ?? 465);
+  const to = read("ENQUIRY_TO_EMAIL") ?? DEFAULT_RECIPIENT;
+  if (!user || !pass || !Number.isInteger(port)) {
+    console.error("Enquiry mail service is not configured: set SMTP_USER and SMTP_PASS.");
     return respond(503);
   }
 
   try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from,
-        to: ["info.quadtricks@gmail.com"],
-        reply_to: data.email,
+    await send(
+      { host, port, user, pass },
+      {
+        // Gmail only sends as the authenticated account; the visitor goes in Reply-To.
+        from: `"QuadTricks Website" <${user}>`,
+        to,
+        replyTo: `"${data.name.replace(/["\\]/g, "")}" <${data.email}>`,
         subject: `New Project Enquiry \u2013 ${data.name}`,
-        text: `Name: ${data.name}\nEmail: ${data.email}\nCompany: ${data.company || "Not provided"}\nService: ${data.service || "Not provided"}\n\nProject details:\n${data.message}`,
-      }),
-    });
-    if (!response.ok) {
-      console.error(`Enquiry mail provider returned ${response.status}.`);
-      return respond(502);
-    }
+        text: `Name: ${data.name}\nEmail: ${data.email}\nCompany: ${data.company || "Not provided"}\nService: ${data.service || "Not sure yet"}\n\nProject details:\n${data.message}`,
+      },
+    );
     return respond(200);
   } catch (error) {
-    console.error("Enquiry mail request failed", error);
+    console.error("Enquiry SMTP delivery failed", error);
     return respond(502);
   }
 }
